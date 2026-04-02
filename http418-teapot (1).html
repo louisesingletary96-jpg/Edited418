@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTTP 418 — I'm a Teapot</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #050508;
+    --surface: #0c0c14;
+    --surface2: #12121e;
+    --neon-cyan: #00f5ff;
+    --neon-pink: #ff00aa;
+    --neon-purple: #bf00ff;
+    --neon-green: #00ff88;
+    --neon-amber: #ffaa00;
+    --neon-red: #ff3355;
+    --text: #e0e8ff;
+    --muted: #4a5080;
+    --mono: 'Space Mono', monospace;
+    --display: 'Orbitron', monospace;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    animation: gridMove 20s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @keyframes gridMove {
+    0% { background-position: 0 0; }
+    100% { background-position: 40px 40px; }
+  }
+
+  .scanlines {
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.14;
+    animation: orbFloat 8s ease-in-out infinite;
+  }
+  .orb1 { width: 400px; height: 400px; background: var(--neon-purple); top: -100px; left: -100px; }
+  .orb2 { width: 300px; height: 300px; background: var(--neon-cyan); bottom: -80px; right: -80px; animation-delay: 3s; }
+  .orb3 { width: 200px; height: 200px; background: var(--neon-pink); top: 50%; left: 50%; animation-delay: 6s; }
+
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0,0) scale(1); }
+    50% { transform: translate(20px,-20px) scale(1.05); }
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 2.5rem 1.5rem 5rem;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+    opacity: 0;
+    animation: fadeUp 0.8s ease 0.1s forwards;
+  }
+
+  .status-code {
+    font-family: var(--display);
+    font-size: clamp(4rem, 15vw, 8rem);
+    font-weight: 900;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 10px var(--neon-cyan), 0 0 30px var(--neon-cyan), 0 0 60px rgba(0,245,255,0.4);
+    letter-spacing: 4px;
+    line-height: 1;
+    animation: flicker 6s ease-in-out infinite;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity:1; } 96% { opacity:0.8; } 97% { opacity:1; } 98% { opacity:0.6; } 99% { opacity:1; }
+  }
+
+  .status-label {
+    font-family: var(--display);
+    font-size: clamp(0.7rem, 2vw, 0.95rem);
+    color: var(--neon-pink);
+    text-shadow: 0 0 10px var(--neon-pink), 0 0 20px rgba(255,0,170,0.4);
+    letter-spacing: 0.3em;
+    margin-top: 0.5rem;
+  }
+
+  .rfc-tag {
+    display: inline-block;
+    margin-top: 0.75rem;
+    font-size: 11px;
+    color: var(--muted);
+    border: 0.5px solid var(--muted);
+    padding: 3px 10px;
+    border-radius: 3px;
+    letter-spacing: 0.1em;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+
+  .neon-card {
+    background: var(--surface);
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 12px;
+    position: relative;
+    overflow: hidden;
+    opacity: 0;
+    animation: fadeUp 0.7s ease forwards;
+  }
+
+  .neon-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+    opacity: 0.6;
+  }
+
+  .teapot-inner {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .steam-wrap {
+    height: 32px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+
+  .steam {
+    width: 4px;
+    border-radius: 2px;
+    background: var(--neon-cyan);
+    box-shadow: 0 0 6px var(--neon-cyan);
+    opacity: 0;
+    transform-origin: bottom;
+  }
+
+  @keyframes steamRise {
+    0%   { opacity:0; height:3px; transform:translateY(0) scaleX(1); }
+    40%  { opacity:0.8; }
+    80%  { opacity:0.3; height:20px; transform:translateY(-8px) scaleX(1.5); }
+    100% { opacity:0; height:24px; transform:translateY(-12px) scaleX(0.6); }
+  }
+
+  .steam.s1 { animation: steamRise 2s ease-in-out 0.0s infinite; }
+  .steam.s2 { animation: steamRise 2s ease-in-out 0.45s infinite; }
+  .steam.s3 { animation: steamRise 2s ease-in-out 0.9s infinite; }
+
+  .teapot-svg { filter: drop-shadow(0 0 8px rgba(0,245,255,0.3)); }
+
+  .rejected-count { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; }
+  .rejected-count span { color: var(--neon-red); text-shadow: 0 0 8px var(--neon-red); }
+
+  .terminal {
+    background: #030308;
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.15s forwards;
+    position: relative;
+  }
+
+  .terminal::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-green), transparent);
+    opacity: 0.6;
+  }
+
+  .terminal-bar {
+    background: rgba(0,255,136,0.04);
+    border-bottom: 0.5px solid rgba(0,255,136,0.1);
+    padding: 9px 14px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dr { background: var(--neon-red); box-shadow: 0 0 6px var(--neon-red); }
+  .dy { background: var(--neon-amber); box-shadow: 0 0 6px var(--neon-amber); }
+  .dg { background: var(--neon-green); box-shadow: 0 0 6px var(--neon-green); }
+  .terminal-label { margin-left: auto; font-size: 10px; color: #2a3040; }
+
+  .terminal-body {
+    padding: 1rem 1.25rem;
+    flex: 1;
+    overflow-y: auto;
+    max-height: 240px;
+    min-height: 160px;
+  }
+
+  .log-line {
+    margin-bottom: 3px;
+    font-size: 12px;
+    animation: fadeIn 0.15s ease;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .c-green  { color: var(--neon-green); text-shadow: 0 0 6px rgba(0,255,136,0.5); }
+  .c-gray   { color: #3a4060; }
+  .c-yellow { color: var(--neon-amber); text-shadow: 0 0 6px rgba(255,170,0,0.4); }
+  .c-red    { color: var(--neon-red); text-shadow: 0 0 6px rgba(255,51,85,0.5); }
+  .c-teal   { color: var(--neon-cyan); text-shadow: 0 0 6px rgba(0,245,255,0.4); }
+  .c-blue   { color: #6699ff; }
+  .c-pink   { color: var(--neon-pink); text-shadow: 0 0 6px rgba(255,0,170,0.4); }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.3s forwards;
+  }
+
+  @media (max-width: 560px) { .controls { grid-template-columns: repeat(2,1fr); } }
+
+  .btn {
+    background: transparent;
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 8px;
+    color: var(--neon-cyan);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 10px 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .btn:hover {
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 12px rgba(0,245,255,0.3), inset 0 0 12px rgba(0,245,255,0.05);
+    text-shadow: 0 0 8px var(--neon-cyan);
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn .method { display: block; font-weight: 700; font-size: 12px; }
+  .btn .path { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
+
+  .btn.pink-btn { border-color: rgba(255,0,170,0.2); color: var(--neon-pink); }
+  .btn.pink-btn:hover {
+    border-color: var(--neon-pink);
+    box-shadow: 0 0 12px rgba(255,0,170,0.3), inset 0 0 12px rgba(255,0,170,0.05);
+    text-shadow: 0 0 8px var(--neon-pink);
+  }
+
+  .info-row {
+    display: grid;
+    grid-template-columns: repeat(4,1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.4s forwards;
+  }
+
+  @media (max-width: 560px) { .info-row { grid-template-columns: repeat(2,1fr); } }
+
+  .info-card {
+    background: var(--surface);
+    border: 1px solid rgba(191,0,255,0.15);
+    border-radius: 8px;
+    padding: 10px 12px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .info-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--neon-purple), transparent);
+    opacity: 0.5;
+  }
+
+  .info-label { font-size: 9px; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 4px; }
+  .info-value { font-size: 12px; color: var(--text); font-family: var(--display); }
+
+  .rfc-box {
+    border-left: 2px solid var(--neon-amber);
+    padding: 12px 16px;
+    background: rgba(255,170,0,0.03);
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 12px;
+    box-shadow: -4px 0 20px rgba(255,170,0,0.1);
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.5s forwards;
+  }
+
+  .rfc-title { font-size: 10px; color: var(--neon-amber); letter-spacing: 0.1em; margin-bottom: 6px; text-shadow: 0 0 8px rgba(255,170,0,0.5); }
+  .rfc-quote { font-style: italic; font-size: 13px; color: rgba(224,232,255,0.6); line-height: 1.6; }
+
+  .section-title {
+    font-size: 10px; color: var(--muted); letter-spacing: 0.12em; margin-bottom: 8px;
+    opacity: 0; animation: fadeUp 0.7s ease 0.6s forwards;
+  }
+
+  .history-box {
+    background: var(--surface);
+    border: 1px solid rgba(0,245,255,0.08);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.65s forwards;
+  }
+
+  .history-item {
+    display: grid;
+    grid-template-columns: 90px 1fr auto;
+    gap: 10px;
+    padding: 10px 16px;
+    border-bottom: 0.5px solid rgba(255,255,255,0.04);
+    align-items: center;
+    font-size: 11px;
+    transition: background 0.15s;
+  }
+
+  .history-item:last-child { border-bottom: none; }
+  .history-item:hover { background: rgba(0,245,255,0.02); }
+  .h-418 { color: var(--neon-amber); text-shadow: 0 0 6px rgba(255,170,0,0.4); }
+  .h-200 { color: var(--neon-green); text-shadow: 0 0 6px rgba(0,255,136,0.4); }
+  .h-406 { color: var(--neon-red); text-shadow: 0 0 6px rgba(255,51,85,0.4); }
+  .h-method { color: var(--neon-cyan); }
+  .h-path { color: var(--muted); }
+
+  .easter-zone {
+    text-align: center;
+    margin-bottom: 12px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.75s forwards;
+  }
+
+  .easter-btn {
+    background: transparent;
+    border: 1px dashed rgba(255,0,170,0.25);
+    border-radius: 8px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 8px 20px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    transition: all 0.3s;
+  }
+
+  .easter-btn:hover {
+    border-color: var(--neon-pink);
+    color: var(--neon-pink);
+    text-shadow: 0 0 8px var(--neon-pink);
+    box-shadow: 0 0 15px rgba(255,0,170,0.15);
+  }
+
+  .egg-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.88);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+
+  .egg-overlay.active { display: flex; }
+
+  .egg-modal {
+    background: #08080f;
+    border: 1px solid var(--neon-pink);
+    border-radius: 16px;
+    padding: 2rem;
+    max-width: 420px;
+    width: 90%;
+    text-align: center;
+    box-shadow: 0 0 40px rgba(255,0,170,0.3), 0 0 80px rgba(255,0,170,0.1);
+    position: relative;
+    animation: modalPop 0.3s ease;
+  }
+
+  @keyframes modalPop {
+    from { transform: scale(0.8); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+
+  .egg-close {
+    position: absolute;
+    top: 12px; right: 16px;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 18px;
+    cursor: pointer;
+    transition: color 0.2s;
+  }
+  .egg-close:hover { color: var(--neon-pink); }
+
+  .egg-emoji {
+    font-size: 56px;
+    display: block;
+    margin-bottom: 1rem;
+    animation: carBounce 1s ease-in-out infinite;
+  }
+
+  @keyframes carBounce {
+    0%,100% { transform: translateY(0) rotate(-2deg); }
+    50% { transform: translateY(-8px) rotate(2deg); }
+  }
+
+  .egg-title {
+    font-family: var(--display);
+    font-size: 1rem;
+    color: var(--neon-pink);
+    text-shadow: 0 0 15px var(--neon-pink);
+    margin-bottom: 0.75rem;
+    letter-spacing: 0.05em;
+  }
+
+  .egg-quote {
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.7;
+    margin-bottom: 1.25rem;
+    padding: 12px 16px;
+    background: rgba(255,0,170,0.05);
+    border-radius: 8px;
+    border-left: 2px solid var(--neon-pink);
+    text-align: left;
+  }
+
+  .egg-quote .highlight {
+    color: var(--neon-pink);
+    font-weight: 700;
+    text-shadow: 0 0 8px var(--neon-pink);
+    font-size: 16px;
+  }
+
+  .egg-sub { font-size: 11px; color: var(--muted); letter-spacing: 0.05em; }
+
+  .typing-cursor {
+    display: inline-block;
+    width: 2px; height: 13px;
+    background: var(--neon-pink);
+    animation: blink 1s step-end infinite;
+    vertical-align: middle;
+    margin-left: 2px;
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 10px;
+    color: #1a1a2a;
+    letter-spacing: 0.1em;
+    margin-top: 2rem;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.9s forwards;
+  }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform:translateY(16px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,245,255,0.2); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+<div class="scanlines"></div>
+<div class="orb orb1"></div>
+<div class="orb orb2"></div>
+<div class="orb orb3"></div>
+
+<div class="container">
+
+  <div class="header">
+    <div class="status-code">418</div>
+    <div class="status-label">I'M A TEAPOT</div>
+    <div class="rfc-tag">RFC 2324 · HTCPCP/1.0 · 01.04.1998</div>
+  </div>
+
+  <div class="grid">
+    <div class="neon-card" style="animation-delay:0.25s;">
+      <div class="teapot-inner">
+        <div class="steam-wrap">
+          <div class="steam s1"></div>
+          <div class="steam s2"></div>
+          <div class="steam s3"></div>
+        </div>
+        <svg class="teapot-svg" viewBox="0 0 180 140" width="170" height="130">
+          <defs>
+            <filter id="ng">
+              <feGaussianBlur stdDeviation="3" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <ellipse cx="90" cy="108" rx="58" ry="13" fill="none" stroke="rgba(0,245,255,0.12)" stroke-width="1"/>
+          <path d="M45 108 Q38 60 56 46 Q90 32 124 46 Q142 60 135 108 Z"
+                fill="rgba(0,245,255,0.04)" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" filter="url(#ng)"/>
+          <ellipse cx="90" cy="46" rx="34" ry="12"
+                   fill="rgba(0,245,255,0.04)" stroke="rgba(0,245,255,0.35)" stroke-width="1.5"/>
+          <path d="M37 82 Q12 78 14 96 Q16 110 38 102" fill="none" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M135 86 Q158 80 160 68 Q162 55 143 62" fill="none" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-linecap="round"/>
+          <ellipse cx="90" cy="44" rx="16" ry="6"
+                   fill="rgba(0,245,255,0.06)" stroke="rgba(0,245,255,0.35)" stroke-width="1.5"/>
+          <text x="90" y="86" text-anchor="middle" font-size="28">☕</text>
+        </svg>
+        <div class="rejected-count">Abgelehnt: <span id="rejected">0</span></div>
+      </div>
+    </div>
+
+    <div class="terminal">
+      <div class="terminal-bar">
+        <div class="dot dr"></div>
+        <div class="dot dy"></div>
+        <div class="dot dg"></div>
+        <span class="terminal-label">http-demo ~ bash</span>
+      </div>
+      <div class="terminal-body" id="log"></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" onclick="sendRequest('GET')"><span class="method">GET</span><span class="path">/coffee</span></button>
+    <button class="btn" onclick="sendRequest('BREW')"><span class="method">BREW</span><span class="path">/coffee</span></button>
+    <button class="btn pink-btn" onclick="sendRequest('POST')"><span class="method">POST</span><span class="path">/tea</span></button>
+    <button class="btn pink-btn" onclick="sendRequest('DELETE')"><span class="method">DELETE</span><span class="path">/milk</span></button>
+  </div>
+
+  <div class="info-row">
+    <div class="info-card"><div class="info-label">RFC</div><div class="info-value">2324</div></div>
+    <div class="info-card"><div class="info-label">JAHR</div><div class="info-value">1998</div></div>
+    <div class="info-card"><div class="info-label">AUTOR</div><div class="info-value" style="font-family:var(--mono);font-size:11px;">Masinter</div></div>
+    <div class="info-card"><div class="info-label">TYP</div><div class="info-value" style="color:var(--neon-pink);font-size:11px;text-shadow:0 0 8px var(--neon-pink);">JOKE RFC</div></div>
+  </div>
+
+  <div class="rfc-box">
+    <div class="rfc-title">§2.3.2 — ERROR CODE 418</div>
+    <div class="rfc-quote">"Any attempt to brew coffee with a teapot should result in the error code '418 I'm a Teapot'. The resulting entity body MAY be short and stout."</div>
+  </div>
+
+  <div class="section-title">REQUEST HISTORY</div>
+  <div class="history-box" id="history">
+    <div class="history-item" data-empty style="color:var(--muted);font-size:11px;grid-template-columns:1fr;">
+      Noch keine Anfragen — klick einen Button.
+    </div>
+  </div>
+
+  <div class="easter-zone">
+    <button class="easter-btn" onclick="openEgg()">🔒 geheimes_protokoll.exe</button>
+  </div>
+
+  <div class="footer">HTTP 418 · RFC 2324 · Der Aprilscherz, der überlebt hat.</div>
+</div>
+
+<div class="egg-overlay" id="eggOverlay" onclick="closeEgg(event)">
+  <div class="egg-modal">
+    <button class="egg-close" onclick="closeEgg()">✕</button>
+    <span class="egg-emoji">🚗</span>
+    <div class="egg-title">CRITICAL ERROR</div>
+    <div class="egg-quote">
+      <span class="highlight">„Ey man, wo isch meine Kaarre?!"</span><br><br>
+      — Teddy Comedy, nach dem Versuch seinen Wagen per HTTP 418 zu orten<br><br>
+      <span style="font-size:12px;color:var(--muted);">Server response: 418 I'm a Teapot<br>
+      {"error": "Ich bin eine Teekanne, kein Navi.", "tip": "Ruf die Kaarre an."}</span>
+    </div>
+    <div class="egg-sub">HTCPCP/1.0 · Kein Kaffee. Keine Kaarre. Nur Tee.<span class="typing-cursor"></span></div>
+  </div>
+</div>
+
+<script>
+let rejected = 0;
+
+const responses = {
+  GET: {
+    lines: [
+      { c:'c-teal',   t:'> curl -X GET http://teapot.local/coffee' },
+      { c:'c-gray',   t:'  Connecting to teapot.local...' },
+      { c:'c-yellow', t:"  HTTP/1.1 418 I'm a Teapot" },
+      { c:'c-red',    t:'  Content-Type: message/coffeepot' },
+      { c:'c-gray',   t:'  {"error":"Ich brühe keinen Kaffee.","hint":"short and stout"}' },
+    ], status:418, sc:'h-418'
+  },
+  BREW: {
+    lines: [
+      { c:'c-teal',   t:'> curl -X BREW http://teapot.local/coffee' },
+      { c:'c-gray',   t:'  Sending BREW (HTCPCP/1.0)...' },
+      { c:'c-pink',   t:'  WARNING: Dies ist eine Teekanne.' },
+      { c:'c-yellow', t:"  HTTP/1.1 418 I'm a Teapot" },
+      { c:'c-gray',   t:'  {"status":"steeping","tea":"Earl Grey","eta":"3min"}' },
+    ], status:418, sc:'h-418'
+  },
+  POST: {
+    lines: [
+      { c:'c-teal',  t:'> curl -X POST http://teapot.local/tea -d "type=oolong"' },
+      { c:'c-blue',  t:'  POST accepted...' },
+      { c:'c-green', t:'  HTTP/1.1 200 OK' },
+      { c:'c-gray',  t:'  {"message":"Tee bereit","type":"Oolong","temp":"85°C"}' },
+    ], status:200, sc:'h-200'
+  },
+  DELETE: {
+    lines: [
+      { c:'c-teal', t:'> curl -X DELETE http://teapot.local/milk' },
+      { c:'c-gray', t:'  Connecting...' },
+      { c:'c-red',  t:'  HTTP/1.1 406 Not Acceptable' },
+      { c:'c-gray', t:'  {"error":"Milch unlöschbar","tip":"POUR /milk"}' },
+    ], status:406, sc:'h-406'
+  },
+};
+
+const paths = { GET:'/coffee', BREW:'/coffee', POST:'/tea', DELETE:'/milk' };
+const log = document.getElementById('log');
+const histBox = document.getElementById('history');
+
+function addLine(cls, text, delay) {
+  return new Promise(res => {
+    setTimeout(() => {
+      const d = document.createElement('div');
+      d.className = 'log-line ' + cls;
+      d.textContent = text;
+      log.appendChild(d);
+      log.scrollTop = log.scrollHeight;
+      res();
+    }, delay);
+  });
+}
+
+async function sendRequest(method) {
+  const r = responses[method];
+  if (r.status === 418) {
+    rejected++;
+    document.getElementById('rejected').textContent = rejected;
+  }
+  const sep = document.createElement('div');
+  sep.style.cssText = 'border-top:0.5px solid #0f0f18;margin:7px 0;';
+  log.appendChild(sep);
+  for (let i = 0; i < r.lines.length; i++) {
+    await addLine(r.lines[i].c, r.lines[i].t, i * 150);
+  }
+  const old = histBox.querySelector('[data-empty]');
+  if (old) old.remove();
+  const item = document.createElement('div');
+  item.className = 'history-item';
+  item.innerHTML = `<span class="h-method">${method}</span><span class="h-path">${paths[method]}</span><span class="${r.sc}">${r.status}</span>`;
+  histBox.insertBefore(item, histBox.firstChild);
+  if (histBox.children.length > 6) histBox.removeChild(histBox.lastChild);
+}
+
+function openEgg() { document.getElementById('eggOverlay').classList.add('active'); }
+function closeEgg(e) {
+  if (!e || e.target === document.getElementById('eggOverlay')) {
+    document.getElementById('eggOverlay').classList.remove('active');
+  }
+}
+
+setTimeout(() => sendRequest('GET'), 700);
+</script>
+</body>
+</html>
